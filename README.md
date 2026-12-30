@@ -1,5 +1,7 @@
 # vram-calc
 
+[![CI](https://github.com/keshav-sewak/vram-calc/actions/workflows/ci.yml/badge.svg)](https://github.com/keshav-sewak/vram-calc/actions/workflows/ci.yml)
+
 **Exact, first-principles GPU VRAM estimator for LLM inference, LoRA, QLoRA, and full fine-tuning — with a zero-dependency CLI, local Web UI, and PyTorch `torch.cuda.max_memory_allocated()` verification tests.**
 
 Most online VRAM calculators multiply `total_params * bytes_per_param * 1.2` and silently get OOM wrong on real GPUs—especially for modern models like **Llama-3**, **Qwen2.5**, and **Mistral**, where large vocabularies (`128k–152k` tokens) keep `1.5–2.2 GiB` in FP16 embeddings/logits and Grouped-Query Attention (GQA) drastically changes KV-cache growth.
@@ -12,16 +14,16 @@ Most online VRAM calculators multiply `total_params * bytes_per_param * 1.2` and
 
 ```mermaid
 flowchart LR
-    Cfg["Model Config (Llama / Qwen / Mistral / Custom)"] --> Params["Exact Layerwise Param Counter"]
-    Params --> Weights["Base Weights (INT4/INT8 keep Embed + LM Head in FP16)"]
-    Cfg --> KV["KV Cache (2 * L * H_kv * d_h * B * S * b_kv)"]
-    Cfg --> Act["Activations (FlashAttention vs Eager + Grad Checkpointing + FP32 Logits)"]
-    Params --> Train["Trainable LoRA / Full-FT Gradients + Optimizer States"]
-    Weights --> Sum["Theoretical Tensors (~torch.cuda.max_memory_allocated)"]
+    Cfg["Model Config (Llama, Qwen, Mistral)"] --> Params["Layerwise Param Counter"]
+    Params --> Weights["Base Weights (INT4 keeps Embed FP16)"]
+    Cfg --> KV["KV Cache (GQA Heads)"]
+    Cfg --> Act["Activations (FlashAttn and Logits)"]
+    Params --> Train["LoRA or Full-FT Grad and AdamW"]
+    Weights --> Sum["Theoretical Tensors"]
     KV --> Sum
     Act --> Sum
     Train --> Sum
-    Sum --> Total["+ CUDA Context & Allocator Overhead -> GPU Fit Matrix (FITS / TIGHT / OOM)"]
+    Sum --> Total["Plus CUDA Overhead to GPU Fit Matrix"]
 ```
 
 ---
