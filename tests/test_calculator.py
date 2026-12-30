@@ -3,7 +3,6 @@
 import unittest
 
 from vram_calc import (
-    GIB,
     VRAMRequest,
     calculate_vram,
     get_gpu,
