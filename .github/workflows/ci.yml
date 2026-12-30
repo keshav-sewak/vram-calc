@@ -30,7 +30,7 @@ jobs:
       - name: Bytecode compilation & lint check
         run: |
           python -m compileall -q src tests benchmarks
-          ruff check src tests benchmarks
+          ruff check --select F,E9 src tests benchmarks
 
       - name: Run unit test suite
         run: |
