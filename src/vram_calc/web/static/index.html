@@ -1,0 +1,244 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>vram-calc — Exact LLM VRAM Calculator</title>
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true">VRAM</span>
+        <div>
+          <h1>vram-calc</h1>
+          <p class="subtitle">First-principles LLM memory estimator for training &amp; inference</p>
+        </div>
+      </div>
+      <div class="topbar-actions">
+        <button type="button" id="copy-link-btn" class="btn-secondary">Share Config URL</button>
+        <button type="button" id="theme-toggle" class="btn-secondary" aria-label="Toggle color theme">Theme: Auto</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <section class="panel controls-panel" aria-labelledby="config-heading">
+      <div class="panel-header">
+        <h2 id="config-heading">Workload Configuration</h2>
+        <span id="model-meta" class="meta-pill">Loading presets...</span>
+      </div>
+
+      <form id="calc-form" novalidate>
+        <div class="field">
+          <label for="model-select">Model Preset</label>
+          <select id="model-select" name="model_id"></select>
+        </div>
+
+        <fieldset class="field-group">
+          <legend>Workload Mode</legend>
+          <div class="segmented" id="mode-group" role="radiogroup" aria-label="Workload mode">
+            <button type="button" class="seg-btn is-active" data-value="inference" aria-pressed="true">Inference</button>
+            <button type="button" class="seg-btn" data-value="lora" aria-pressed="false">LoRA</button>
+            <button type="button" class="seg-btn" data-value="qlora" aria-pressed="false">QLoRA</button>
+            <button type="button" class="seg-btn" data-value="full_ft" aria-pressed="false">Full FT</button>
+          </div>
+        </fieldset>
+
+        <fieldset class="field-group">
+          <legend>Base Weight Precision</legend>
+          <div class="segmented" id="precision-group" role="radiogroup" aria-label="Base weight precision">
+            <button type="button" class="seg-btn" data-value="fp32" aria-pressed="false">FP32</button>
+            <button type="button" class="seg-btn" data-value="fp16" aria-pressed="false">FP16</button>
+            <button type="button" class="seg-btn" data-value="bf16" aria-pressed="false">BF16</button>
+            <button type="button" class="seg-btn" data-value="int8" aria-pressed="false">INT8</button>
+            <button type="button" class="seg-btn is-active" data-value="int4" aria-pressed="true">INT4</button>
+          </div>
+        </fieldset>
+
+        <div class="two-col">
+          <div class="field">
+            <label for="batch-size">Micro-Batch Size</label>
+            <input id="batch-size" name="batch_size" type="number" min="1" max="512" value="1">
+          </div>
+          <div class="field">
+            <label for="seq-len">Sequence Length</label>
+            <input id="seq-len" name="seq_len" type="number" min="64" max="131072" step="128" value="2048">
+          </div>
+        </div>
+
+        <div class="field" id="kv-precision-field">
+          <label for="kv-precision">KV-Cache Precision</label>
+          <select id="kv-precision" name="kv_precision">
+            <option value="">Default (FP16 / BF16)</option>
+            <option value="fp16">FP16 / BF16 (2 bytes/elem)</option>
+            <option value="fp8">FP8 / INT8 (1 byte/elem)</option>
+            <option value="int4">INT4 (0.5 bytes/elem)</option>
+          </select>
+        </div>
+
+        <div id="training-options" hidden>
+          <div class="two-col">
+            <div class="field">
+              <label for="lora-rank">LoRA Rank (r)</label>
+              <input id="lora-rank" name="lora_rank" type="number" min="1" max="256" value="16">
+            </div>
+            <div class="field">
+              <label for="lora-targets">LoRA Targets</label>
+              <select id="lora-targets" name="lora_targets">
+                <option value="all_linear">All Linear (Q/K/V/O + MLP)</option>
+                <option value="qkv_o">Attention Only (Q/K/V/O)</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="field">
+            <label for="optimizer">Optimizer State</label>
+            <select id="optimizer" name="optimizer">
+              <option value="adamw_fp32">AdamW FP32 (Standard)</option>
+              <option value="adamw_8bit">AdamW 8-bit (Paged / bnb)</option>
+              <option value="sgd">SGD (No momentum)</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="toggles">
+          <label class="toggle-row" id="grad-ckpt-row">
+            <input type="checkbox" id="grad-checkpoint" name="gradient_checkpointing">
+            <span>Gradient Checkpointing (cuts activation memory)</span>
+          </label>
+          <label class="toggle-row">
+            <input type="checkbox" id="flash-attention" name="flash_attention" checked>
+            <span>FlashAttention / SDPA (avoids O(S^2) scores)</span>
+          </label>
+        </div>
+
+        <div class="field">
+          <label for="cuda-overhead">PyTorch + CUDA Context Overhead (GiB)</label>
+          <input id="cuda-overhead" name="cuda_overhead_gb" type="number" min="0" max="8" step="0.05" value="0.85">
+        </div>
+
+        <details id="custom-model-panel" class="custom-panel">
+          <summary>Custom Transformer Architecture Overrides</summary>
+          <div class="custom-grid">
+            <div class="field">
+              <label for="custom-hidden">Hidden Size</label>
+              <input id="custom-hidden" type="number" min="64" step="64" value="4096">
+            </div>
+            <div class="field">
+              <label for="custom-layers">Layers</label>
+              <input id="custom-layers" type="number" min="1" max="200" value="32">
+            </div>
+            <div class="field">
+              <label for="custom-heads">Q Heads</label>
+              <input id="custom-heads" type="number" min="1" max="256" value="32">
+            </div>
+            <div class="field">
+              <label for="custom-kv-heads">KV Heads (GQA)</label>
+              <input id="custom-kv-heads" type="number" min="1" max="256" value="8">
+            </div>
+            <div class="field">
+              <label for="custom-ff">Intermediate Size</label>
+              <input id="custom-ff" type="number" min="64" step="128" value="14336">
+            </div>
+            <div class="field">
+              <label for="custom-vocab">Vocab Size</label>
+              <input id="custom-vocab" type="number" min="1000" step="256" value="128256">
+            </div>
+          </div>
+          <div class="toggles">
+            <label class="toggle-row">
+              <input type="checkbox" id="custom-tie">
+              <span>Tie Word Embeddings (embed == lm_head)</span>
+            </label>
+            <label class="toggle-row">
+              <input type="checkbox" id="custom-qkv-bias">
+              <span>QKV Attention Biases (Qwen2 style)</span>
+            </label>
+          </div>
+        </details>
+      </form>
+    </section>
+
+    <section class="results-column" aria-live="polite" aria-labelledby="results-heading">
+      <div class="kpi-grid">
+        <article class="panel kpi-card">
+          <span class="kpi-label">Total Estimated VRAM</span>
+          <strong class="kpi-value" id="kpi-total">—</strong>
+          <span class="kpi-sub" id="kpi-tensors">Theoretical tensors: —</span>
+        </article>
+        <article class="panel kpi-card">
+          <span class="kpi-label">NVIDIA T4 (16 GB)</span>
+          <strong class="kpi-value" id="kpi-t4">—</strong>
+          <span class="kpi-sub" id="kpi-t4-sub">15.0 GiB usable</span>
+        </article>
+        <article class="panel kpi-card">
+          <span class="kpi-label">RTX 4090 (24 GB)</span>
+          <strong class="kpi-value" id="kpi-4090">—</strong>
+          <span class="kpi-sub" id="kpi-4090-sub">23.6 GiB usable</span>
+        </article>
+        <article class="panel kpi-card">
+          <span class="kpi-label">Trainable Parameters</span>
+          <strong class="kpi-value" id="kpi-params">—</strong>
+          <span class="kpi-sub" id="kpi-trainable">—</span>
+        </article>
+      </div>
+
+      <section class="panel" aria-labelledby="results-heading">
+        <div class="panel-header">
+          <h2 id="results-heading">Memory Allocation Breakdown</h2>
+          <span class="meta-pill" id="breakdown-total-pill">—</span>
+        </div>
+
+        <div class="stacked-bar" id="stacked-bar" role="img" aria-label="Memory allocation proportions"></div>
+        <div class="legend-row" id="stacked-legend"></div>
+
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th scope="col">Component</th>
+                <th scope="col" class="num">Size (GiB)</th>
+                <th scope="col" class="num">Share</th>
+              </tr>
+            </thead>
+            <tbody id="component-tbody"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="panel" aria-labelledby="gpu-heading">
+        <div class="panel-header">
+          <h2 id="gpu-heading">GPU Fit Matrix</h2>
+          <span class="meta-pill">Includes CUDA context overhead</span>
+        </div>
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th scope="col">GPU</th>
+                <th scope="col">Status</th>
+                <th scope="col" class="num">Required / Usable</th>
+                <th scope="col" class="num">Headroom</th>
+              </tr>
+            </thead>
+            <tbody id="gpu-tbody"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="panel" aria-labelledby="cli-heading">
+        <div class="panel-header">
+          <h2 id="cli-heading">Equivalent CLI &amp; Diagnostics</h2>
+          <button type="button" id="copy-cli-btn" class="btn-secondary">Copy Command</button>
+        </div>
+        <pre class="cli-box"><code id="cli-command">vram-calc check</code></pre>
+        <ul id="notes-list" class="notes-list"></ul>
+      </section>
+    </section>
+  </main>
+
+  <script src="/app.js" defer></script>
+</body>
+</html>
